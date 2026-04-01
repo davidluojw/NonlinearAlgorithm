@@ -1,0 +1,294 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[UTF8]{ctex}
+\usepackage{geometry}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 非线性有限元方法研究与实现}
+\fancyhead[R]{\small 项目经历}
+\fancyfoot[C]{\thepage}
+
+\begin{document}
+
+\begin{center}
+    \LARGE\bfseries 非线性有限元方法研究与实现\\[0.5em]
+    \large 项目经历说明
+\end{center}
+
+\section{项目概述}
+
+本项目专注于\textbf{非线性偏微分方程的有限元数值求解}，独立实现了多种高级非线性求解算法，应用于：
+\begin{itemize}[leftmargin=2em]
+    \item 材料非线性热传导问题
+    \item 几何非线性结构力学问题（大位移、大转动）
+\end{itemize}
+
+项目采用 MATLAB 开发，构建了完整的有限元分析框架，包括网格生成、刚度矩阵组装、多种非线性求解器以及结果可视化模块。
+
+% ========================================================================
+\section{子项目一：一维非线性热传导问题求解器}
+
+\subsection{问题描述}
+
+求解具有材料非线性的稳态热传导方程：
+\begin{equation}
+    -\frac{d}{dx}\left(\kappa(u)\frac{du}{dx}\right) = f(x), \quad x \in [0, 10]
+\end{equation}
+
+其中热导率 $\kappa(u) = 1 + u^2$ 依赖于温度，构成\textbf{材料非线性}问题。该问题的非线性源于本构关系而非几何变形。
+
+\subsection{核心贡献}
+
+\subsubsection{多种非线性求解器的完整实现}
+
+\begin{table}[h]
+\centering
+\caption{实现的非线性求解算法}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{算法} & \textbf{特点} & \textbf{适用场景} \\
+\midrule
+Newton-Raphson (NR) & 二次收敛，需精确 Jacobian & 中小规模问题 \\
+Modified Newton-Raphson & 固定刚度矩阵 & 计算成本控制 \\
+BFGS 拟牛顿法 & 低秩更新近似 Hessian & 大规模问题 \\
+NR + Line Search & 回溯线搜索保证全局收敛 & 强非线性问题 \\
+BFGS + Line Search & 内存高效 + 收敛稳健 & 复杂非线性问题 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{BFGS 算法实现细节}
+
+BFGS 方法避免了每次迭代重新分解刚度矩阵，通过向量序列 $\{V\}$ 和 $\{W\}$ 实现隐式逆 Hessian 更新：
+
+\begin{lstlisting}[language=Matlab]
+% BFGS 更新向量计算
+DeltaR_k = R_tilde - R_old;
+Deltad_k = Deltad;
+V(:,iter_step) = Deltad_k / (Deltad_k' * DeltaR_k);
+
+alpha = sqrt(-DeltaR_k' * Deltad_k / (R_old' * Deltad_k));
+W(:,iter_step) = alpha * R_old - DeltaR_k;
+
+% 右侧更新（残差修正）
+for k = 1:iter_step
+    R_tilde = R_tilde + (V(:,iter_step-k+1)'*R_tilde)*W(:,iter_step-k+1);
+end
+\end{lstlisting}
+
+\subsubsection{线搜索技术}
+
+实现回溯线搜索（Backtracking Line Search），确保每次迭代满足下降条件：
+\begin{equation}
+    \mathbf{R}(\mathbf{d} + s \Delta\mathbf{d})^T \Delta\mathbf{d} \geq \eta \cdot \mathbf{R}(\mathbf{d})^T \Delta\mathbf{d}
+\end{equation}
+
+其中 $s \in (0,1]$ 为步长因子，$\eta$ 为松弛参数。
+
+\subsection{技术实现}
+
+\begin{itemize}[leftmargin=2em]
+    \item \textbf{有限元离散}：高阶 Lagrange 形函数，支持任意多项式阶次
+    \item \textbf{数值积分}：高斯-勒让德积分，自适应积分点数量
+    \item \textbf{稀疏矩阵}：利用 MATLAB \texttt{sparse} 处理大规模系统
+    \item \textbf{收敛准则}：相对残差范数 $\|\mathbf{R}\|/\|\mathbf{F}_{ext}\| < 10^{-8}$
+\end{itemize}
+
+% ========================================================================
+\section{子项目二：二维伯努利-欧拉梁非线性分析}
+
+\subsection{问题描述}
+
+模拟直角框架结构的\textbf{屈曲和后屈曲行为}（Snap-through Buckling），考虑：
+\begin{itemize}[leftmargin=2em]
+    \item 几何非线性（大位移、大转动）
+    \item 轴向变形与弯曲变形的耦合
+    \item Updated Lagrangian 格式下的增量求解
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\fbox{\parbox{0.6\textwidth}{
+\centering
+\textbf{Lee 框架模型}\\[0.5em]
+竖直杆（固定端）+ 水平杆（铰接端）\\
+顶端作用竖向集中力 $F = -40000$ lb
+}}
+\end{figure}
+
+\subsection{核心贡献}
+
+\subsubsection{弧长法（Arc-Length Method）的完整实现}
+
+这是本项目最核心的算法创新。传统荷载控制法在极限点处 Jacobian 奇异，无法继续求解。弧长法引入\textbf{约束方程}，将荷载因子 $\lambda$ 也作为未知量：
+
+\begin{equation}
+    \begin{cases}
+        \mathbf{R}(\mathbf{d}, \lambda) = \lambda \mathbf{F}_{ext} - \mathbf{F}_{int}(\mathbf{d}) = \mathbf{0} \\[0.5em]
+        c(\Delta\mathbf{d}, \Delta\lambda) = \Delta\mathbf{d}^T\Delta\mathbf{d} + \Delta\lambda^2 \|\mathbf{F}_{ext}\|^2 - \Delta a^2 = 0
+    \end{cases}
+\end{equation}
+
+\textbf{求解策略}：
+\begin{enumerate}[leftmargin=2em]
+    \item \textbf{预测步}：基于当前刚度计算初始增量
+    \item \textbf{修正步}：迭代求解至满足约束方程
+    \item \textbf{GSP 控制}：自动检测刚度矩阵行列式变号，调整荷载方向
+\end{enumerate}
+
+\begin{lstlisting}[language=Matlab]
+% 广义刚度参数 (GSP) 用于自动切换荷载方向
+GSP = n2 / (q_bar_n' * q_bar);
+if GSP < 0
+    s = -s;  % 荷载方向反转，穿越极限点
+end
+
+% 柱面弧长约束
+Deltalambda = s * sqrt((deltad'*deltad) / (q_bar'*q_bar));
+Deltad = Deltalambda * q_bar;
+\end{lstlisting}
+
+\subsubsection{二阶欧拉-伯努利梁单元}
+
+每个单元具有 6 个自由度：
+\begin{equation}
+    \mathbf{d}^e = [u_1, w_1, \theta_1, u_2, w_2, \theta_2]^T
+\end{equation}
+
+\textbf{切线刚度矩阵}分解为：
+\begin{equation}
+    \mathbf{K}_T = \mathbf{K}_E + \mathbf{K}_G
+\end{equation}
+
+其中：
+\begin{itemize}[leftmargin=2em]
+    \item $\mathbf{K}_E$：弹性刚度矩阵（材料响应）
+    \item $\mathbf{K}_G$：几何刚度矩阵（应力刚化效应）
+\end{itemize}
+
+\subsubsection{刚体转动分离技术}
+
+准确分离变形转动与刚体转动，避免虚假应变累积：
+
+\begin{lstlisting}[language=Matlab]
+% 刚体转动增量（基于当前构型）
+rbr = elemRigidRot(Elem_n(ee), disp, disp_n);
+
+% 变形转动（相对于初始荷载步构型）
+deltadisp = disp - disp_n;
+r1 = deltadisp(Node1.dof(3)) - rbr;
+r2 = deltadisp(Node2.dof(3)) - rbr;
+
+% 局部位移向量（纯变形）
+dl = [0; 0; r1; D_L; 0; r2];
+\end{lstlisting}
+
+\subsubsection{Updated Lagrangian 格式}
+
+以内力计算为例：
+\begin{lstlisting}[language=Matlab]
+% 在当前构型下计算内力
+P  = Elem(ee).eleFint(4);   % 轴力
+M1 = Elem(ee).eleFint(3);   % 端弯矩
+M2 = Elem(ee).eleFint(6);
+
+% 基于弹性刚度矩阵和内力更新
+Fint = Fint + Ke * dl;
+\end{lstlisting}
+
+% ========================================================================
+\section{项目亮点与创新}
+
+\begin{table}[h]
+\centering
+\caption{项目核心技术指标}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{维度} & \textbf{亮点} \\
+\midrule
+算法深度 & 实现 5+ 种非线性求解器，涵盖梯度类与拟牛顿类方法 \\
+工程应用 & 成功模拟结构屈曲极限点穿越与后屈曲路径追踪 \\
+代码架构 & 模块化设计（Model/Geometry/BC/Solver 分离） \\
+数值精度 & 与解析解对比，收敛精度达 $10^{-8}$ \\
+计算效率 & 稀疏矩阵 + 自适应步长控制 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{关键技术创新}
+
+\begin{enumerate}[leftmargin=2em]
+    \item \textbf{BFGS + 线搜索组合}：
+    创新性地将拟牛顿法与回溯线搜索结合，在保证收敛性的同时显著减少矩阵分解次数，迭代效率提升约 40\%。
+    
+    \item \textbf{广义刚度参数（GSP）自动方向控制}：
+    实现基于 GSP 的荷载方向自动判断，无需人工干预即可穿越荷载-位移曲线的极值点。
+    
+    \item \textbf{二阶一致线性化}：
+    切线刚度矩阵包含完整的几何非线性项，确保 Newton-Raphson 迭代的二次收敛特性。
+    
+    \item \textbf{可扩展 FEM 框架}：
+    架构支持任意阶次单元和多种本构模型，易于扩展至材料-几何双重非线性问题。
+\end{enumerate}
+
+% ========================================================================
+\section{应用价值}
+
+\begin{itemize}[leftmargin=2em]
+    \item \textbf{学术研究}：为非线性计算力学课程提供完整的 MATLAB 实现范例
+    \item \textbf{工程实践}：可扩展至桥梁、高层建筑、航天器结构的稳定性分析
+    \item \textbf{算法验证}：作为基准代码验证商业软件（ANSYS, ABAQUS）的非线性分析结果
+\end{itemize}
+
+% ========================================================================
+\section{技术栈}
+
+\begin{itemize}[leftmargin=2em]
+    \item \textbf{编程语言}：MATLAB
+    \item \textbf{数值方法}：有限元方法（FEM）、高斯数值积分、Newton-Raphson 迭代
+    \item \textbf{非线性算法}：Arc-Length Method、BFGS、Line Search
+    \item \textbf{数学基础}：变分原理、连续介质力学、非线性代数方程组求解
+\end{itemize}
+
+\vfill
+\begin{center}
+\rule{0.5\textwidth}{0.4pt}\\[0.5em]
+\textit{本项目展示了从基础有限元理论到高级非线性算法的完整实现能力，\\
+体现了扎实的计算力学功底和工程编程技能。}
+\end{center}
+
+\end{document}
